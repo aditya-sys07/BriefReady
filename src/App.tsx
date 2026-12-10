@@ -389,16 +389,45 @@ export default function App() {
     scrollToTop();
   };
 
-  const handleLogout = () => {
+  const resetProgressAndGoHome = useCallback(() => {
+    lastAnalyzedSignatureRef.current = '';
     setPendingSectionId(null);
     setClientFlagAlert(null);
     setChatOpenRequest(null);
     setInputError(null);
     setLexiconOpen(false);
     setWorkspaceHonestyOpen(false);
+
+    // Clear freelancer workspace progress
+    setProjectType('website');
+    setFreelancerFormat('solo');
+    setRawText('');
+    setHasAnalyzed(false);
+    setFindings([]);
+    setBlockedCount(0);
+    setLowMatchWarning(null);
+    setBriefOverrides({});
+    setTeamFields(createEmptyTeamBriefFields());
+    setCheckedMap({});
+    setCustomChecklistItems([]);
+    setQuestions([]);
+    setTone('whatsapp');
+    setActiveFindingId(null);
+    setActiveTab('findings');
+    setLexicon(cloneDefaultLexicon());
+    setRememberLocal(false);
+    clearLocalWorkspace();
+
+    // Clear client brief progress
+    setClientRequirements(createEmptyClientRequirements());
+
     setSession(null);
     setView('landing');
     scrollToTop();
+  }, []);
+
+  const handleLogout = () => {
+    resetProgressAndGoHome();
   };
 
   // Inline role switcher between Freelancer solo, Small startup, and Client
@@ -451,11 +480,7 @@ export default function App() {
   }, [workspaceHonestyOpen, handleRunWorkspaceHonestyAudit]);
 
   const handleGoHome = () => {
-    setPendingSectionId(null);
-    setWorkspaceHonestyOpen(false);
-    setSession(null);
-    setView('landing');
-    scrollToTop();
+    resetProgressAndGoHome();
   };
 
   const handleSelectFreelancerFormat = (fmt: FreelancerFormat) => {
@@ -959,7 +984,7 @@ export default function App() {
             >
               <LoginScreen
                 onCompleteLogin={handleCompleteLogin}
-                onBackHome={() => setView('landing')}
+                onBackHome={resetProgressAndGoHome}
               />
             </motion.div>
           )}
