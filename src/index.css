@@ -1,0 +1,216 @@
+@import "tailwindcss";
+
+@theme {
+  --font-serif: "Fraunces", Georgia, "Times New Roman", serif;
+  --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-canvas: #F9F8F6;
+  --color-ink: #0F2138;
+  --color-ink-muted: #4A5A6E;
+  --color-confirmed: #0F766E;
+  --color-unclear: #C84B1D;
+  --color-missing: #1E293B;
+  --color-sage: #EAF2EC;
+  --color-peach: #FCF0E8;
+  --color-butter: #FBF5DF;
+  --color-sky: #EBF2FA;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: #F9F8F6;
+    color: #0F2138;
+  }
+
+  h1, h2, .font-display {
+    font-family: var(--font-serif);
+  }
+
+  body {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  input,
+  textarea,
+  [contenteditable="true"],
+  .allow-select,
+  .allow-select * {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  :focus-visible {
+    outline: 2px solid #C84B1D;
+    outline-offset: 2px;
+  }
+}
+
+/* Kinetic landing page animations (compositor-only GPU properties) */
+@keyframes auroraDriftA {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1) rotate(0deg); }
+  33% { transform: translate3d(48px, -32px, 0) scale(1.12) rotate(12deg); }
+  66% { transform: translate3d(-34px, 28px, 0) scale(0.94) rotate(-8deg); }
+}
+
+@keyframes auroraDriftB {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1) rotate(0deg); }
+  35% { transform: translate3d(-52px, 36px, 0) scale(1.14) rotate(-14deg); }
+  70% { transform: translate3d(38px, -24px, 0) scale(0.92) rotate(10deg); }
+}
+
+@keyframes auroraDriftC {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(28px, 34px, 0) scale(1.16); }
+}
+
+@keyframes marqueeLeft {
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(-50%, 0, 0); }
+}
+
+@keyframes marqueeRight {
+  0% { transform: translate3d(-50%, 0, 0); }
+  100% { transform: translate3d(0, 0, 0); }
+}
+
+@keyframes sheenSweep {
+  0% { transform: translateX(-140%) skewX(-22deg); }
+  45%, 100% { transform: translateX(240%) skewX(-22deg); }
+}
+
+@keyframes spinSlow {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+@keyframes floatGentle {
+  0%, 100% { transform: translate3d(0, 0px, 0) rotate(-1.5deg); }
+  50% { transform: translate3d(0, -11px, 0) rotate(1.5deg); }
+}
+
+@keyframes floatGentleAlt {
+  0%, 100% { transform: translate3d(0, 0px, 0) rotate(1.5deg); }
+  50% { transform: translate3d(0, 10px, 0) rotate(-1.5deg); }
+}
+
+.animate-aurora-a {
+  animation: auroraDriftA 14s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-aurora-b {
+  animation: auroraDriftB 18s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-aurora-c {
+  animation: auroraDriftC 12s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-marquee-left {
+  animation: marqueeLeft 28s linear infinite;
+  will-change: transform;
+}
+
+.animate-marquee-right {
+  animation: marqueeRight 32s linear infinite;
+  will-change: transform;
+}
+
+.marquee-track:hover .animate-marquee-left,
+.marquee-track:hover .animate-marquee-right {
+  animation-play-state: paused;
+}
+
+.animate-sheen {
+  animation: sheenSweep 3.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.animate-spin-slow {
+  animation: spinSlow 18s linear infinite;
+}
+
+.animate-float-a {
+  animation: floatGentle 5.4s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-float-b {
+  animation: floatGentleAlt 6.2s ease-in-out infinite;
+  will-change: transform;
+}
+
+.marquee-mask {
+  mask-image: linear-gradient(to right, transparent 0%, black 9%, black 91%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, black 9%, black 91%, transparent 100%);
+}
+
+/* Ambient aurora blobs & CTA shimmer used on Login / FormatPicker / Workspace actions */
+.br-aurora-blob {
+  position: absolute;
+  width: 340px;
+  height: 340px;
+  border-radius: 9999px;
+  filter: blur(68px);
+  pointer-events: none;
+  will-change: transform;
+}
+
+.br-aurora-blob-a {
+  background: radial-gradient(circle, rgba(200, 75, 29, 0.22) 0%, rgba(252, 240, 232, 0) 70%);
+  animation: auroraDriftA 16s ease-in-out infinite;
+}
+
+.br-aurora-blob-b {
+  background: radial-gradient(circle, rgba(15, 118, 110, 0.2) 0%, rgba(234, 242, 236, 0) 70%);
+  animation: auroraDriftB 19s ease-in-out infinite;
+}
+
+.br-cta-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 55%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.24), transparent);
+  transform: translateX(-140%) skewX(-22deg);
+  pointer-events: none;
+  animation: sheenSweep 4.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+/* Soft, respectful motion defaults */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto !important;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Clean print layout for exporting draft briefs */
+@media print {
+  body {
+    background: #FFFFFF !important;
+    color: #0F2138 !important;
+    font-size: 11pt;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+  .print-container {
+    box-shadow: none !important;
+    border: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: 100% !important;
+  }
+}

@@ -1,11 +1,56 @@
-<div align="center">
+# BriefReady — Clarify First. Build Once.
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+BriefReady is a browser-based project brief and requirements clarification tool built for **clients**, **solo freelancers**, and **small startups**. It turns vague WhatsApp DMs, emails, and Romanized Hinglish messages into verified project briefs, deliverables checklists, and ranked follow-up questions — with **zero invented scope**.
 
-  <h1>Built with AI Studio</h2>
+---
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+## Why BriefReady?
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+Most freelance projects go off track before work even begins because requests like *"Build a modern website quickly"* leave out pages, deadlines, budgets, content owners, and revision limits.
 
-</div>
+BriefReady enforces a **strict zero-assumption engine**:
+- Every extracted quote is verified verbatim against the original client message (`originalText.slice(start, end) === quote`).
+- Vague or subjective phrases (*"modern"*, *"quickly"*, *"user-friendly"*, *"jaldi bana do"*) are flagged as **Unclear** and kept out of the brief.
+- Any unstated requirement stays explicitly marked as **"To be confirmed"** instead of being guessed.
+
+---
+
+## Key Features
+
+- **Dual Role Workflows**
+  - **Client Workspace:** Guided 6-mandatory-field Requirements Box with automatic missing-info checks, inline gap resolution, and a share-ready Complete Project Brief.
+  - **Freelancer / Small Startup Workspace:** Choose between **Solo Freelancer** (standard brief) or **Small Startup** (team brief with roles, handoffs, and review owners).
+- **Verified Quote-Slice Analysis**
+  - Separates raw messages into **Confirmed**, **Unclear**, and **Missing** findings with linked click-to-highlight source inspection.
+  - Includes a live **6-Point Honesty Audit** demonstrating forged-quote blocking and zero-assumption enforcement.
+- **Actionable Exports**
+  - One-click copy for **Draft Brief**, **Deliverables Checklist**, **Client Questions** (WhatsApp or Email tone), or the **Full Package**.
+  - Download as `.md` or `.txt`, or print a clean formatted brief sheet.
+- **Custom Ambiguity Lexicon**
+  - Add or manage custom niche vague terms (including English and Romanized Hinglish).
+- **Freelancer Matching Survey**
+  - Interactive 7-step preference flow with transparent sample profile matching.
+- **Multi-Language Support & Browser-Only Privacy**
+  - Built-in language switcher and 100% local in-browser processing — client messages never leave your device, with optional opt-in local storage.
+
+---
+
+## Tech Stack
+
+- **Frontend:** React 19, TypeScript, Vite
+- **Styling & Motion:** Tailwind CSS v4, Motion (`motion/react`), Lucide Icons
+- **Architecture:** Deterministic client-side requirements engine with unit-tested verification gates (`node:test`)
+
+---
+
+## Getting Started Locally
+
+### Prerequisites
+- Node.js 18+ and npm
+
+### Installation & Run
+```bash
+git clone https://github.com/<your-username>/briefready.git
+cd briefready
+npm install
+npm run dev

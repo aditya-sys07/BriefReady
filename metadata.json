@@ -1,0 +1,6 @@
+{
+  "name": "BriefReady",
+  "description": "Clarify First. Build Once. Turn vague project requests into honest draft briefs, deliverables checklists, and prioritized client questions right in your browser.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
