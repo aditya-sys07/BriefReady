@@ -60,6 +60,132 @@ interface RawMatch {
   detail: string;
   status: 'confirmed' | 'unclear';
   flagReason?: string;
+  isExclusion?: boolean;
+}
+
+export interface NegationContext {
+  cue: string;
+  extendedStart: number;
+  extendedEnd: number;
+}
+
+const LIMIT_PREFIX_REGEX =
+  /\b(?:no\s+more\s+than|not\s+more\s+than|at\s+most|up\s+to)\s*$/i;
+
+const LIMIT_MASK_REGEX = /\b(?:no|not)\s+more\s+than\b/gi;
+
+const POSITIVE_RESET_REGEX =
+  /(?:,\s*(?:with|just|only|but|however|instead|plus|also|include|including|add|keep|(?:we|i)\s+(?:need|want|would\s+like)|and\s+(?:we|i)\s+(?:need|want|do\s+need))\b|\b(?:but|however|instead)\s+|(?:nahi\s+chahiye|nahi\s+chahie|zaroorat\s+nahi|not\s+needed|not\s+required)\s*,)/gi;
+
+const PRE_NEGATION_REGEX =
+  /\b(?:do\s+not\s+need|don't\s+need|dont\s+need|does\s+not\s+need|doesn't\s+need|no\s+need\s+for|no\s+need\s+of|no\s+need|not\s+needed|not\s+required|do\s+not\s+want|don't\s+want|dont\s+want|does\s+not\s+want|doesn't\s+want|do\s+not\s+include|don't\s+include|dont\s+include|do\s+not\s+add|don't\s+add|dont\s+add|except\s+for|excluding|exclude|except|without|skip|avoid|never|do\s+not|don't|dont|doesn't|does\s+not|not|no|bina|mat|nahi\s+chahiye|nahi\s+chahie|zaroorat\s+nahi)\b/gi;
+
+const POST_NEGATION_REGEX =
+  /^\s*(?:(?:ki|ka|ke)\s+)?(nahi\s+chahiye|nahi\s+chahie|zaroorat\s+nahi|nahi\s+lagana|nahi\s+rakhna|nahi\s+dalna|mat\s+lagana|mat\s+banana|mat\s+rakhna|mat\s+dalna|mat\s+add|not\s+needed|not\s+required|is\s+not\s+needed|are\s+not\s+needed)\b/i;
+
+const POST_LIST_NEGATION_REGEX =
+  /^\s*(?:aur|or|and|,)\s+[A-Za-z0-9\s'-]{1,24}?\s+(nahi\s+chahiye|nahi\s+chahie|zaroorat\s+nahi)\b/i;
+
+/**
+ * Checks whether a candidate Confirmed match at [matchStart, matchEnd] is negated
+ * or excluded in the same clause (English & Romanized Hinglish), while preserving
+ * numeric limit phrases ("no more than 2 revisions", "at most 5 pages", "up to 3").
+ */
+export function detectNegationContext(
+  originalText: string,
+  matchStart: number,
+  matchEnd: number
+): NegationContext | null {
+  const windowStart = Math.max(0, matchStart - 45);
+  const rawBefore = originalText.slice(windowStart, matchStart);
+
+  // Stop at the last sentence boundary before the match
+  let localClauseStart = 0;
+  for (let i = rawBefore.length - 1; i >= 0; i--) {
+    if ('.!?\n;'.includes(rawBefore[i])) {
+      localClauseStart = i + 1;
+      break;
+    }
+  }
+
+  let clauseBefore = rawBefore.slice(localClauseStart);
+  let clauseAbsStart = windowStart + localClauseStart;
+
+  // Limit exception: "no more than N ...", "not more than N ...", "at most N ...", "up to N ..."
+  if (LIMIT_PREFIX_REGEX.test(clauseBefore)) {
+    return null;
+  }
+
+  // Do not let negation bleed across explicit positive transitions (", with a gallery", ", just ...", "nahi chahiye, ...")
+  POSITIVE_RESET_REGEX.lastIndex = 0;
+  let resetMatch: RegExpExecArray | null;
+  let lastResetEnd = -1;
+  while ((resetMatch = POSITIVE_RESET_REGEX.exec(clauseBefore)) !== null) {
+    lastResetEnd = resetMatch.index + resetMatch[0].length;
+  }
+  if (lastResetEnd > 0) {
+    clauseBefore = clauseBefore.slice(lastResetEnd);
+    clauseAbsStart += lastResetEnd;
+  }
+
+  // Mask earlier limit phrases ("no more than", "not more than") with spaces of identical length
+  const maskedBefore = clauseBefore.replace(LIMIT_MASK_REGEX, (m) => ' '.repeat(m.length));
+
+  PRE_NEGATION_REGEX.lastIndex = 0;
+  let negMatch: RegExpExecArray | null;
+  let lastNeg: RegExpExecArray | null = null;
+  while ((negMatch = PRE_NEGATION_REGEX.exec(maskedBefore)) !== null) {
+    lastNeg = negMatch;
+  }
+
+  if (lastNeg) {
+    const cue = clauseBefore.slice(lastNeg.index, lastNeg.index + lastNeg[0].length).trim();
+    return {
+      cue,
+      extendedStart: clauseAbsStart + lastNeg.index,
+      extendedEnd: matchEnd,
+    };
+  }
+
+  // Check immediate post-context in the same clause for Hinglish/English post-negations
+  // (e.g. "blog nahi chahiye", "payments not needed")
+  const rawAfter = originalText.slice(matchEnd, Math.min(originalText.length, matchEnd + 35));
+  const afterBoundary = rawAfter.search(/[.,!?\n;]|\b(?:but|par|lekin|however|with)\b/i);
+  const clauseAfter = afterBoundary >= 0 ? rawAfter.slice(0, afterBoundary) : rawAfter;
+
+  const directPost = POST_NEGATION_REGEX.exec(clauseAfter);
+  if (directPost) {
+    return {
+      cue: directPost[1].trim(),
+      extendedStart: matchStart,
+      extendedEnd: matchEnd + directPost[0].length,
+    };
+  }
+
+  const listPost = POST_LIST_NEGATION_REGEX.exec(clauseAfter);
+  if (listPost) {
+    return {
+      cue: listPost[1].trim(),
+      extendedStart: matchStart,
+      extendedEnd: matchEnd,
+    };
+  }
+
+  return null;
+}
+
+function formatExcludedItemPhrase(item: string): string {
+  const cleaned = item.trim();
+  const lower = cleaned.toLowerCase();
+  const isPlural =
+    lower.endsWith('s') &&
+    !lower.endsWith('ss') &&
+    !['cms', 'css', 'ios', 'saas', 'wordpress'].includes(lower);
+  if (isPlural || /^(a|an|the)\s+/i.test(cleaned)) {
+    return cleaned;
+  }
+  const article = /^[aeiou]/i.test(cleaned) ? 'an' : 'a';
+  return `${article} ${cleaned}`;
 }
 
 function overlapsRange(
@@ -521,6 +647,45 @@ export function generateClientQuestions(
     });
   }
 
+  // Confirm any excluded / negated items explicitly as out of scope
+  const excludedFindings = active.filter(
+    (f) => f.status === 'unclear' && (f.isExclusion || f.flagReason?.includes('EXCLUDE'))
+  );
+  if (excludedFindings.length > 0) {
+    const seenExcluded = new Set<string>();
+    const excludedItems: string[] = [];
+    for (const f of excludedFindings) {
+      const item = f.detail.trim();
+      const key = item.toLowerCase();
+      if (item && !seenExcluded.has(key)) {
+        seenExcluded.add(key);
+        excludedItems.push(item);
+      }
+    }
+    if (excludedItems.length > 0) {
+      const formattedItems = excludedItems.map(formatExcludedItemPhrase);
+      const joinedItems =
+        formattedItems.length === 1
+          ? formattedItems[0]
+          : formattedItems.length === 2
+            ? `${formattedItems[0]} or ${formattedItems[1]}`
+            : `${formattedItems.slice(0, -1).join(', ')}, or ${formattedItems[formattedItems.length - 1]}`;
+      const pronoun =
+        excludedItems.length > 1 ||
+        (excludedItems[0].toLowerCase().endsWith('s') &&
+          !['cms', 'css', 'ios', 'saas', 'wordpress'].includes(excludedItems[0].toLowerCase()))
+          ? 'them'
+          : 'it';
+      questions.push({
+        id: 'q-confirm-exclusions',
+        text: `You mentioned you don't need ${joinedItems}. Should we treat ${pronoun} as out of scope?`,
+        category: 'features',
+        impact: 'Scope & Features',
+        enabled: true,
+      });
+    }
+  }
+
   // #3: Content & asset ownership
   if (!hasConfirmed('content_owner')) {
     questions.push({
@@ -671,20 +836,45 @@ export function analyzeRequest(
   let seq = 1;
 
   const pushMatch = (m: RawMatch): boolean => {
-    if (overlapsRange(occupied, m.startIndex, m.endIndex)) {
+    let finalMatch = m;
+
+    // Negation / exclusion guard: never confirm an item the client appears to exclude
+    if (m.status === 'confirmed') {
+      const neg = detectNegationContext(originalText, m.startIndex, m.endIndex);
+      if (neg) {
+        const canExtend =
+          (neg.extendedStart < m.startIndex || neg.extendedEnd > m.endIndex) &&
+          !overlapsRange(occupied, neg.extendedStart, neg.extendedEnd);
+        const startIndex = canExtend ? neg.extendedStart : m.startIndex;
+        const endIndex = canExtend ? neg.extendedEnd : m.endIndex;
+        finalMatch = {
+          ...m,
+          status: 'unclear',
+          isExclusion: true,
+          label: `Excluded / out of scope: "${m.detail}"`,
+          quote: originalText.slice(startIndex, endIndex),
+          startIndex,
+          endIndex,
+          flagReason: `The client appears to EXCLUDE this ('${neg.cue}'). Confirm it is out of scope.`,
+        };
+      }
+    }
+
+    if (overlapsRange(occupied, finalMatch.startIndex, finalMatch.endIndex)) {
       return false;
     }
-    occupied.push([m.startIndex, m.endIndex]);
+    occupied.push([finalMatch.startIndex, finalMatch.endIndex]);
     rawFindings.push({
       id: `f-${seq++}`,
-      status: m.status,
-      category: m.category,
-      label: m.label,
-      detail: m.detail,
-      quote: m.quote,
-      startIndex: m.startIndex,
-      endIndex: m.endIndex,
-      flagReason: m.flagReason,
+      status: finalMatch.status,
+      category: finalMatch.category,
+      label: finalMatch.label,
+      detail: finalMatch.detail,
+      quote: finalMatch.quote,
+      startIndex: finalMatch.startIndex,
+      endIndex: finalMatch.endIndex,
+      flagReason: finalMatch.flagReason,
+      isExclusion: finalMatch.isExclusion,
       isManual: false,
       dismissed: false,
     });
@@ -785,9 +975,16 @@ export function analyzeRequest(
   dateMatches.forEach(pushMatch);
 
   // 8. Deliverable nouns (exact quoted category/deliverable)
+  const deliverablePattern =
+    projectType === 'mobile_app'
+      ? /\b(?:marketing\s+website|informational\s+website|business\s+website|e-?commerce\s+(?:website|store|site)|online\s+store|portfolio\s+(?:website|site)|landing\s+page|web\s+app(?:lication)?|website\s+redesign|website|mobile\s+app(?:lication)?|iOS\s+app|Android\s+app|app|(?<!\b(?:job|loan|visa|college|admission)\s)application(?!\s+(?:form|process|letter|fee|status|deadline|submission)\b)|brand\s+identity|logo\s+design|logo|pitch\s+deck|UI\/UX\s+design|UI\s+design|website\s+copy|landing\s+page\s+copy|blog\s+posts?|newsletter|brochure|storefront|dashboard|portfolio|redesign)\b/gi
+      : projectType === 'general'
+        ? /\b(?:marketing\s+website|informational\s+website|business\s+website|e-?commerce\s+(?:website|store|site)|online\s+store|portfolio\s+(?:website|site)|landing\s+page|web\s+app(?:lication)?|website\s+redesign|website|mobile\s+app(?:lication)?|iOS\s+app|Android\s+app|app|brand\s+identity|logo\s+design|logo|pitch\s+deck|UI\/UX\s+design|UI\s+design|website\s+copy|landing\s+page\s+copy|blog\s+posts?|newsletter|brochure|storefront|dashboard|portfolio|redesign)\b/gi
+        : /\b(?:marketing\s+website|informational\s+website|business\s+website|e-?commerce\s+(?:website|store|site)|online\s+store|portfolio\s+(?:website|site)|landing\s+page|web\s+app(?:lication)?|website\s+redesign|website|mobile\s+app(?:lication)?|iOS\s+app|Android\s+app|brand\s+identity|logo\s+design|logo|pitch\s+deck|UI\/UX\s+design|UI\s+design|website\s+copy|landing\s+page\s+copy|blog\s+posts?|newsletter|brochure|storefront|dashboard|portfolio|redesign)\b/gi;
+
   const deliverableMatches = collectPatternMatches(
     originalText,
-    /\b(?:marketing\s+website|informational\s+website|business\s+website|e-?commerce\s+(?:website|store|site)|online\s+store|portfolio\s+(?:website|site)|landing\s+page|web\s+app(?:lication)?|website\s+redesign|website|mobile\s+app|iOS\s+app|Android\s+app|brand\s+identity|logo\s+design|logo|pitch\s+deck|UI\/UX\s+design|UI\s+design|website\s+copy|landing\s+page\s+copy|blog\s+posts?|newsletter|brochure|storefront|dashboard|portfolio|redesign)\b/gi,
+    deliverablePattern,
     (match) => ({
       status: 'confirmed',
       category: 'deliverable',
@@ -820,7 +1017,7 @@ export function analyzeRequest(
   // 10. Concrete features
   const featureMatches = collectPatternMatches(
     originalText,
-    /\b(?:appointment\s+(?:booking|request)\s+form|booking\s+(?:system|form)|contact(?:\s+us)?\s+form|lead(?:\s+capture)?\s+form|inquir(?:y|ies)\s+form|clickable\s+WhatsApp\s+button|WhatsApp\s+(?:click-to-chat\s+button|button|chat|integration)|payment\s+(?:gateway|checkout)|Razorpay|Stripe|UPI\s+payments?|online\s+payments?|shopping\s+cart|checkout|user\s+login|login\s+page|sign\s?up|authentication|photo\s+gallery|gallery|search\s+bar|blog(?:\s+section)?|newsletter\s+signup|(?:Google\s+|clinic\s+)?Maps?\s+embed|push\s+notifications?|admin\s+(?:panel|dashboard)|CMS|dark\s+mode|multi-?language|SEO|mobile[- ]responsive|social\s+media\s+links?)\b/gi,
+    /\b(?:appointment\s+(?:booking|request)\s+form|booking\s+(?:system|form)|contact(?:\s+us)?\s+form|lead(?:\s+capture)?\s+form|inquir(?:y|ies)\s+form|clickable\s+WhatsApp\s+button|WhatsApp\s+(?:click-to-chat\s+button|button|chat|integration)|payment\s+(?:gateway|checkout)|Razorpay|Stripe|UPI\s+payments?|online\s+payments?|payments?|shopping\s+cart|checkout|user\s+login|login\s+page|login|sign\s?up|authentication|photo\s+gallery|gallery|search\s+bar|blog(?:\s+section)?|newsletter\s+signup|(?:Google\s+|clinic\s+)?Maps?\s+embed|push\s+notifications?|admin\s+(?:panel|dashboard)|CMS|dark\s+mode|multi-?language|SEO|mobile[- ]responsive|social\s+media\s+links?|animations?)\b/gi,
     (match) => ({
       status: 'confirmed',
       category: 'features',

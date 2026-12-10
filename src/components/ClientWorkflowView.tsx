@@ -8,6 +8,7 @@ import {
   Copy,
   Download,
   Lightbulb,
+  Lock,
   Printer,
   RotateCcw,
 } from 'lucide-react';
@@ -46,7 +47,8 @@ interface ClientWorkflowViewProps {
   lexicon: LexiconTerm[];
   requirements: ClientRequirements;
   onChangeRequirements: (next: ClientRequirements) => void;
-  onSwitchToFreelancer: () => void;
+  onSwitchToFreelancer: (format?: 'solo' | 'startup') => void;
+  onOpenRolePicker?: () => void;
   onGoToFindFreelancer: () => void;
   onFlagAlertChange?: (alert: ChatbotFlagAlert | null) => void;
   onAskChatbot?: (message: string) => void;
@@ -106,6 +108,7 @@ export function ClientWorkflowView({
   requirements,
   onChangeRequirements,
   onSwitchToFreelancer,
+  onOpenRolePicker,
   onGoToFindFreelancer,
   onFlagAlertChange,
   onAskChatbot,
@@ -263,7 +266,9 @@ export function ClientWorkflowView({
         >
           <div>
             <p className="text-xs font-medium text-[#0F766E]">
-              {t.clientPathPrefix} {userName}
+              {userName && userName !== 'Client Workspace'
+                ? `${t.clientPathPrefix} ${userName}`
+                : t.clientPathPrefix.replace(/\s*·\s*$/, '')}
             </p>
             <h1
               id="client-workflow-heading"
@@ -271,16 +276,51 @@ export function ClientWorkflowView({
             >
               {t.clientHeading}
             </h1>
+            <p className="mt-1.5 inline-flex items-center gap-1.5 text-xs text-[#4A5A6E]">
+              <Lock className="h-3.5 w-3.5 text-[#0F766E] shrink-0" aria-hidden="true" />
+              <span>{t.sourcePrivacyNote}</span>
+            </p>
           </div>
-          <motion.button
-            type="button"
-            onClick={onSwitchToFreelancer}
-            whileHover={prefersReducedMotion ? undefined : { y: -1 }}
-            whileTap={prefersReducedMotion ? undefined : { scale: 0.97 }}
-            className="rounded-full border border-[#0F2138]/15 bg-white px-4 py-2 text-xs font-medium text-[#4A5A6E] hover:text-[#0F2138] cursor-pointer whitespace-nowrap"
-          >
-            {t.clientSwitchFreelancer}
-          </motion.button>
+          <div className="flex flex-wrap items-center gap-2">
+            <div
+              role="group"
+              aria-label="Workspace role switcher"
+              className="inline-flex flex-wrap items-center gap-1 rounded-full border border-[#0F2138]/12 bg-white p-1"
+            >
+              <button
+                type="button"
+                aria-pressed={false}
+                onClick={() => onSwitchToFreelancer('solo')}
+                className="rounded-full px-3 py-1.5 text-xs font-medium text-[#4A5A6E] hover:text-[#0F2138] transition-colors cursor-pointer whitespace-nowrap"
+              >
+                {t.formatSoloTitle}
+              </button>
+              <button
+                type="button"
+                aria-pressed={false}
+                onClick={() => onSwitchToFreelancer('startup')}
+                className="rounded-full px-3 py-1.5 text-xs font-medium text-[#4A5A6E] hover:text-[#0F2138] transition-colors cursor-pointer whitespace-nowrap"
+              >
+                {t.formatStartupTitle}
+              </button>
+              <button
+                type="button"
+                aria-pressed={true}
+                className="rounded-full bg-[#0F766E] px-3 py-1.5 text-xs font-medium text-white whitespace-nowrap"
+              >
+                {t.navClientBrief}
+              </button>
+            </div>
+            {onOpenRolePicker && (
+              <button
+                type="button"
+                onClick={onOpenRolePicker}
+                className="text-xs font-medium text-[#4A5A6E] underline decoration-[#0F2138]/20 underline-offset-2 hover:text-[#0F2138] cursor-pointer whitespace-nowrap"
+              >
+                {t.navSwitchRole}
+              </button>
+            )}
+          </div>
         </motion.div>
 
         {/* Live 0/6 -> 6/6 completion meter */}

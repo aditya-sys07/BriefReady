@@ -31,6 +31,7 @@ export interface Finding {
   startIndex?: number;
   endIndex?: number;
   flagReason?: string;
+  isExclusion?: boolean;
   isManual?: boolean;
   dismissed?: boolean;
 }

@@ -1,4 +1,4 @@
-import { BookOpen, Edit3, Eye, Lock, RotateCcw, Trash2 } from 'lucide-react';
+import { BookOpen, Lock, RotateCcw, Trash2 } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useEffect, useMemo, useRef } from 'react';
 import { buildHighlightedSegments } from '../engine/analyzer';
@@ -14,8 +14,6 @@ interface SourcePaneProps {
   rawText: string;
   onRawTextChange: (val: string) => void;
   hasAnalyzed: boolean;
-  isEditingRaw: boolean;
-  onToggleEditRaw: (editing: boolean) => void;
   findings: Finding[];
   activeFindingId: string | null;
   onSelectHighlight: (findingId: string) => void;
@@ -44,8 +42,6 @@ export function SourcePane({
   rawText,
   onRawTextChange,
   hasAnalyzed,
-  isEditingRaw,
-  onToggleEditRaw,
   findings,
   activeFindingId,
   onSelectHighlight,
@@ -70,14 +66,12 @@ export function SourcePane({
 
   // Linked highlighting: scroll to and spotlight the quote when a finding is clicked on the right
   useEffect(() => {
-    if (!activeFindingId || isEditingRaw || !hasAnalyzed) return;
+    if (!activeFindingId || !hasAnalyzed) return;
     const el = highlightRefs.current[activeFindingId];
     if (el) {
       el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
-  }, [activeFindingId, isEditingRaw, hasAnalyzed]);
-
-  const showHighlightsView = hasAnalyzed && !isEditingRaw;
+  }, [activeFindingId, hasAnalyzed]);
 
   return (
     <motion.section
@@ -171,54 +165,50 @@ export function SourcePane({
         </div>
       </div>
 
-      {/* Raw textarea OR Verbatim Highlighted Source */}
+      {/* Always-editable raw message textarea + live clickable quote highlights below */}
       <div className="mt-5 flex-1 flex flex-col">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
           <label
             htmlFor="client-request-textarea"
             className="text-xs font-medium text-[#4A5A6E]"
           >
-            {showHighlightsView
-              ? 'Original message (click highlight to focus)'
-              : 'Client message (WhatsApp, email, or DM)'}
+            Client message (WhatsApp, email, or DM)
           </label>
-          <div className="flex items-center gap-3 shrink-0">
-            {hasAnalyzed && (
-              <motion.button
-                type="button"
-                whileTap={prefersReducedMotion ? undefined : { scale: 0.96 }}
-                onClick={() => onToggleEditRaw(!isEditingRaw)}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-[#0F766E] hover:text-[#0F2138] transition-colors cursor-pointer whitespace-nowrap shrink-0"
-              >
-                {showHighlightsView ? (
-                  <>
-                    <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Edit raw text</span>
-                  </>
-                ) : (
-                  <>
-                    <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>View highlights</span>
-                  </>
-                )}
-              </motion.button>
-            )}
-            <span className="font-mono text-xs tabular-nums text-[#4A5A6E] whitespace-nowrap shrink-0">
-              {rawText.length.toLocaleString()} / {MAX_REQUEST_CHARS.toLocaleString()}
-            </span>
-          </div>
+          <span className="font-mono text-xs tabular-nums text-[#4A5A6E] whitespace-nowrap shrink-0">
+            {rawText.length.toLocaleString()} / {MAX_REQUEST_CHARS.toLocaleString()}
+          </span>
         </div>
 
-        <AnimatePresence mode="wait">
-          {showHighlightsView ? (
-            <motion.div
-              key="highlighted-source"
+        <textarea
+          id="client-request-textarea"
+          value={rawText}
+          onChange={(e) => onRawTextChange(e.target.value.slice(0, MAX_REQUEST_CHARS))}
+          maxLength={MAX_REQUEST_CHARS}
+          rows={6}
+          placeholder='Paste or type a client message here — for example: "Build a modern website quickly."'
+          className="min-h-[150px] w-full resize-y rounded-[18px] border border-[#0F2138]/15 bg-[#F9F8F6] p-4 text-[15px] leading-relaxed text-[#0F2138] placeholder:text-[#4A5A6E]/70 focus:border-[#C84B1D] focus:bg-white transition-colors"
+        />
+
+        {hasAnalyzed && segments.length > 0 && (
+          <div className="mt-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+              <span className="text-[11px] font-medium text-[#4A5A6E]">
+                Verified quotes in message (click highlight to focus)
+              </span>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#4A5A6E]">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="inline-block h-2.5 w-2.5 rounded-xs bg-[#0F766E]/25 border border-[#0F766E]/50" />
+                  Confirmed
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="inline-block h-2.5 w-2.5 rounded-xs bg-[#C84B1D]/20 border border-[#C84B1D]/50" />
+                  Unclear
+                </span>
+              </div>
+            </div>
+            <div
               data-testid="highlighted-source"
-              initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={prefersReducedMotion ? undefined : { opacity: 0, y: -6 }}
-              transition={{ duration: 0.25 }}
-              className="allow-select min-h-[220px] max-h-[420px] overflow-y-auto rounded-[18px] border border-[#0F2138]/12 bg-[#F9F8F6] p-4 text-[15px] leading-relaxed text-[#0F2138] whitespace-pre-wrap break-words"
+              className="allow-select max-h-[180px] overflow-y-auto rounded-[16px] border border-[#0F2138]/10 bg-[#F9F8F6]/70 p-3.5 text-sm leading-relaxed text-[#0F2138] whitespace-pre-wrap break-words"
             >
               {segments.map((seg, idx) => {
                 if (!seg.finding) {
@@ -250,38 +240,7 @@ export function SourcePane({
                   </button>
                 );
               })}
-            </motion.div>
-          ) : (
-            <motion.div
-              key="raw-textarea"
-              initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={prefersReducedMotion ? undefined : { opacity: 0, y: -6 }}
-              transition={{ duration: 0.25 }}
-            >
-              <textarea
-                id="client-request-textarea"
-                value={rawText}
-                onChange={(e) => onRawTextChange(e.target.value.slice(0, MAX_REQUEST_CHARS))}
-                maxLength={MAX_REQUEST_CHARS}
-                rows={8}
-                placeholder='Paste a client message here — for example: "Build a modern website quickly."'
-                className="min-h-[220px] w-full resize-y rounded-[18px] border border-[#0F2138]/15 bg-[#F9F8F6] p-4 text-[15px] leading-relaxed text-[#0F2138] placeholder:text-[#4A5A6E]/70 focus:border-[#C84B1D] focus:bg-white transition-colors"
-              />
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        {showHighlightsView && (
-          <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#4A5A6E]">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="inline-block h-2.5 w-2.5 rounded-xs bg-[#0F766E]/25 border border-[#0F766E]/50" />
-              Confirmed quote
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="inline-block h-2.5 w-2.5 rounded-xs bg-[#C84B1D]/20 border border-[#C84B1D]/50" />
-              Unclear / vague wording
-            </span>
+            </div>
           </div>
         )}
 

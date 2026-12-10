@@ -49,8 +49,19 @@ BriefReady enforces a **strict zero-assumption engine**:
 - Node.js 18+ and npm
 
 ### Installation & Run
+Download the project and run:
 ```bash
-git clone https://github.com/<your-username>/briefready.git
-cd briefready
 npm install
 npm run dev
+npm run build
+npx --yes tsx --test src/engine/engine.test.ts src/i18n/translations.test.ts src/utils/meshField.test.ts src/utils/copyGuard.test.ts
+```
+
+---
+
+## Known limitations
+
+- **Languages & scripts:** Reliable extraction supports **English** and **Romanized Hinglish** only. Non-Latin scripts (such as Devanagari Hindi/Marathi) trigger an explicit low-match warning instead of guessing.
+- **Rule-based extraction:** BriefReady uses deterministic local rules with zero AI or external API calls, so unusual wording or domain-specific phrasing may be missed — which is why every finding, draft brief field, checklist item, and client question can be edited, reclassified, or added inline.
+- **Sample freelancer directory:** The freelancer matching survey uses fictional sample profiles for demonstration purposes rather than a live directory.
+

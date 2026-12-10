@@ -11,6 +11,7 @@ interface HeaderProps {
   onLogout: () => void;
   onSwitchRole: () => void;
   onOpenLexicon: () => void;
+  onOpenHonestyAudit?: () => void;
 }
 
 export function Header({
@@ -21,6 +22,7 @@ export function Header({
   onLogout,
   onSwitchRole,
   onOpenLexicon,
+  onOpenHonestyAudit,
 }: HeaderProps) {
   const { t } = useLanguage();
   const prefersReducedMotion = useReducedMotion();
@@ -108,6 +110,15 @@ export function Header({
                   className="hover:text-[#0F2138] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   {t.navLexicon}
+                </button>
+              )}
+              {onOpenHonestyAudit && (
+                <button
+                  type="button"
+                  onClick={onOpenHonestyAudit}
+                  className="hover:text-[#0F766E] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  {t.navHonestyProof}
                 </button>
               )}
               <button

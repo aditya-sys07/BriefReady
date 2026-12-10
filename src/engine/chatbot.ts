@@ -19,10 +19,10 @@ export type AppScreenContext =
 export const FAQ_ITEMS: FaqItem[] = [
   {
     id: 'faq-workflow',
-    question: 'What is the difference between Client login and Freelancer login?',
+    question: 'What is the difference between Client role and Freelancer role?',
     answer:
-      'Client login opens a guided 6-mandatory-field Requirements Box with an automatic Missing-info check so you can fix gaps and export a share-ready brief. Freelancer login lets you choose Solo freelancer (Standard brief) or Small startup (Team brief format), paste one raw client message, review verified Confirmed/Unclear/Missing findings, tick the deliverables checklist, and copy your brief plus ranked client questions.',
-    keywords: ['client', 'freelancer', 'login', 'difference', 'workflow', 'path', 'role'],
+      'Client role opens a guided 6-mandatory-field Requirements Box with an automatic Missing-info check so you can fix gaps and export a share-ready brief. Freelancer role lets you choose Solo freelancer (Standard brief) or Small startup (Team brief format), paste one raw client message, review verified Confirmed/Unclear/Missing findings, tick the deliverables checklist, and copy your brief plus ranked client questions.',
+    keywords: ['client', 'freelancer', 'role', 'difference', 'workflow', 'path', 'switch'],
   },
   {
     id: 'faq-honesty',
@@ -145,7 +145,7 @@ export const FAQ_ITEMS: FaqItem[] = [
 ];
 
 export const CHATBOT_QUICK_PROMPTS: string[] = [
-  'How does Client vs Freelancer login work?',
+  'How does Client vs Freelancer role work?',
   'What are the 6 mandatory client fields?',
   'Solo freelancer vs Small startup format?',
   'Why is a word flagged as Unclear?',
@@ -311,9 +311,9 @@ export function answerBriefReadyQuestion(
   if (/^(hi|hello|hey|namaste|yo|help)\b[!.? ]*$/i.test(q)) {
     const contextTip: Record<AppScreenContext, string> = {
       landing:
-        'Click "Login" in the top bar to enter either the Client path (6 mandatory fields + gap check) or the Freelancer path (Solo or Small startup brief workspace).',
+        'Click "Get started" in the top bar to jump straight into the Freelancer workspace, or switch roles anytime between Solo, Small startup, and Client.',
       login:
-        'Pick Client login if you are preparing a project brief to share, or Freelancer login if you received a vague client message to clarify.',
+        'Choose your role: Client if you are preparing a project brief to share, or Freelancer if you received a vague client message to clarify.',
       client:
         'Fill out the 6 mandatory fields with concrete details and click "Run Missing-Info Check" to catch gaps or vague terms before sharing your brief.',
       freelancer_choose:

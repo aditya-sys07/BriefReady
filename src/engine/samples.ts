@@ -13,8 +13,8 @@ export const WORKED_EXAMPLE_TEXT = 'Build a modern website quickly.';
 export const SAMPLE_REQUESTS: SampleRequest[] = [
   {
     id: 'sample-worked',
-    label: 'Vague 1-liner',
-    shortDesc: 'Build a modern website quickly.',
+    label: 'Build a modern website quickly.',
+    shortDesc: 'Vague 1-liner worked example',
     projectType: 'website',
     text: WORKED_EXAMPLE_TEXT,
   },
@@ -31,5 +31,12 @@ export const SAMPLE_REQUESTS: SampleRequest[] = [
     shortDesc: 'Bhai ek simple sa website chahiye jaldi...',
     projectType: 'website',
     text: 'Bhai ek simple sa website chahiye jaldi, thoda modern ho, budget friendly. Business ke liye chahiye, contact form aur gallery dal dena.',
+  },
+  {
+    id: 'sample-exclusion',
+    label: 'No blog or payments · 2 revisions',
+    shortDesc: 'We do not need a blog or payments. Just a simple logo, no more than 2 revisions.',
+    projectType: 'website',
+    text: 'We do not need a blog or payments. Just a simple logo, no more than 2 revisions.',
   },
 ];

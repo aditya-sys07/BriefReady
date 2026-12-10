@@ -32,7 +32,7 @@ export function ChatbotWidget({
     {
       id: 'welcome',
       sender: 'bot',
-      text: 'Hi! Ask me any question about BriefReady — Client vs Freelancer login, how to write the 6 mandatory fields, Solo vs Startup brief formats, or why a phrase was flagged.',
+      text: 'Hi! Ask me any question about BriefReady — Client vs Freelancer roles, how to write the 6 mandatory fields, Solo vs Startup brief formats, or why a phrase was flagged.',
     },
   ]);
 

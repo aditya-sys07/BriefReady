@@ -356,7 +356,7 @@ test('Deterministic Chatbot answers workflow, client fields, solo vs startup, ho
   assert.ok(a3.toLowerCase().includes('locally in your browser'));
 
   const a4 = answerBriefReadyQuestion('hello', 'login');
-  assert.ok(a4.includes('Client login'));
+  assert.ok(a4.includes('Choose your role'));
 });
 
 test('Client validation rejects non-answers like "My name is Aditya", gibberish, and irrelevant inputs across all 6 fields', async () => {
@@ -587,6 +587,184 @@ test('buildDraftBriefFromFindings enforces To be confirmed when field override i
   assert.equal(brief.deliverableOverview, TO_BE_CONFIRMED);
   assert.equal(brief.budget, TO_BE_CONFIRMED);
   assert.equal(brief.deadline, '25 May 2026');
+});
+
+test('Negation guard: "We do not need a blog or payments. Just a simple logo, no more than 2 revisions." excludes blog/payments while keeping logo and 2 revisions Confirmed', () => {
+  const text =
+    'We do not need a blog or payments. Just a simple logo, no more than 2 revisions.';
+  const res = analyzeRequest(text, 'website');
+
+  const confirmed = res.findings.filter((f) => f.status === 'confirmed');
+  const unclear = res.findings.filter((f) => f.status === 'unclear');
+  const confirmedText = confirmed.map((f) => f.detail.toLowerCase());
+
+  // blog and payments must NOT be Confirmed and must NOT enter brief.features or checklist
+  assert.equal(confirmedText.some((d) => d.includes('blog')), false);
+  assert.equal(confirmedText.some((d) => d.includes('payment')), false);
+  assert.equal(res.brief.features.toLowerCase().includes('blog'), false);
+  assert.equal(res.brief.features.toLowerCase().includes('payment'), false);
+  assert.equal(res.brief.features, TO_BE_CONFIRMED);
+  assert.equal(
+    res.checklist.some((c) => c.value.toLowerCase().includes('blog')),
+    false
+  );
+
+  // blog & payments should be flagged as Unclear exclusions with verbatim quotes
+  const blogUnclear = unclear.find((f) => f.detail.toLowerCase() === 'blog');
+  const paymentsUnclear = unclear.find((f) => f.detail.toLowerCase() === 'payments');
+  assert.ok(blogUnclear, 'Expected "blog" to be flagged Unclear');
+  assert.ok(paymentsUnclear, 'Expected "payments" to be flagged Unclear');
+  assert.ok(blogUnclear!.flagReason?.includes('EXCLUDE'));
+  assert.ok(blogUnclear!.quote?.toLowerCase().includes('do not need'));
+  assert.ok(paymentsUnclear!.flagReason?.includes('EXCLUDE'));
+
+  // logo and 2 revisions (limit phrase exception) must remain Confirmed
+  assert.ok(confirmed.some((f) => f.category === 'deliverable' && f.quote?.toLowerCase() === 'logo'));
+  assert.ok(confirmed.some((f) => f.category === 'revisions' && f.quote?.toLowerCase() === '2 revisions'));
+  assert.equal(res.brief.deliverableOverview.toLowerCase(), 'logo');
+  assert.equal(res.brief.revisions.toLowerCase(), '2 revisions');
+
+  // Client Questions should confirm the exclusion as out of scope
+  assert.ok(
+    res.questions.some(
+      (q) =>
+        q.text.toLowerCase().includes('blog') &&
+        q.text.toLowerCase().includes('out of scope')
+    ),
+    `Expected exclusion confirmation question, got: ${JSON.stringify(res.questions.map((q) => q.text))}`
+  );
+
+  // 100% slice verification gate
+  assert.equal(res.integrity.verifiedPercent, 100);
+  for (const f of res.findings) {
+    assert.equal(verifyFindingQuote(text, f), true);
+  }
+});
+
+test('Negation guard (Hinglish): "Website bana do, blog nahi chahiye, contact form chahiye." excludes blog and confirms website + contact form', () => {
+  const text = 'Website bana do, blog nahi chahiye, contact form chahiye.';
+  const res = analyzeRequest(text, 'website');
+
+  const confirmed = res.findings.filter((f) => f.status === 'confirmed');
+  const unclear = res.findings.filter((f) => f.status === 'unclear');
+
+  assert.equal(
+    confirmed.some((f) => f.detail.toLowerCase().includes('blog')),
+    false
+  );
+  assert.equal(res.brief.features.toLowerCase().includes('blog'), false);
+  assert.ok(
+    unclear.some(
+      (f) =>
+        f.detail.toLowerCase() === 'blog' &&
+        f.flagReason?.includes('EXCLUDE') &&
+        f.quote?.toLowerCase().includes('nahi chahiye')
+    )
+  );
+  assert.ok(confirmed.some((f) => f.detail.toLowerCase() === 'website'));
+  assert.ok(confirmed.some((f) => f.detail.toLowerCase() === 'contact form'));
+  assert.ok(res.brief.features.toLowerCase().includes('contact form'));
+  assert.equal(res.integrity.verifiedPercent, 100);
+  for (const f of res.findings) {
+    assert.equal(verifyFindingQuote(text, f), true);
+  }
+});
+
+test('Negation guard (clause boundary): "Build a website without a login page, with a gallery." excludes login and confirms gallery', () => {
+  const text = 'Build a website without a login page, with a gallery.';
+  const res = analyzeRequest(text, 'website');
+
+  const confirmed = res.findings.filter((f) => f.status === 'confirmed');
+  const unclear = res.findings.filter((f) => f.status === 'unclear');
+
+  assert.equal(
+    confirmed.some((f) => f.detail.toLowerCase().includes('login')),
+    false
+  );
+  assert.equal(res.brief.features.toLowerCase().includes('login'), false);
+  assert.ok(
+    unclear.some(
+      (f) =>
+        f.detail.toLowerCase().includes('login') &&
+        f.flagReason?.includes('EXCLUDE') &&
+        f.quote?.toLowerCase().includes('without')
+    )
+  );
+  assert.ok(confirmed.some((f) => f.detail.toLowerCase() === 'website'));
+  assert.ok(confirmed.some((f) => f.detail.toLowerCase() === 'gallery'));
+  assert.ok(res.brief.features.toLowerCase().includes('gallery'));
+  assert.equal(res.integrity.verifiedPercent, 100);
+  for (const f of res.findings) {
+    assert.equal(verifyFindingQuote(text, f), true);
+  }
+});
+
+test('Negation guard (no false positives): "I need a blog and a contact form." confirms both features', () => {
+  const text = 'I need a blog and a contact form.';
+  const res = analyzeRequest(text, 'website');
+
+  const confirmedDetails = res.findings
+    .filter((f) => f.status === 'confirmed')
+    .map((f) => f.detail.toLowerCase());
+
+  assert.ok(confirmedDetails.includes('blog'));
+  assert.ok(confirmedDetails.includes('contact form'));
+  assert.ok(res.brief.features.toLowerCase().includes('blog'));
+  assert.ok(res.brief.features.toLowerCase().includes('contact form'));
+  assert.equal(res.integrity.verifiedPercent, 100);
+});
+
+test('Negation guard applies across other features like animations and admin panel', () => {
+  const text = 'Build a website. Skip animations and avoid an admin panel.';
+  const res = analyzeRequest(text, 'website');
+
+  const confirmed = res.findings.filter((f) => f.status === 'confirmed');
+  const unclear = res.findings.filter((f) => f.status === 'unclear');
+
+  assert.equal(confirmed.some((f) => f.detail.toLowerCase().includes('animation')), false);
+  assert.equal(confirmed.some((f) => f.detail.toLowerCase().includes('admin panel')), false);
+  assert.ok(unclear.some((f) => f.detail.toLowerCase() === 'animations' && f.flagReason?.includes('EXCLUDE')));
+  assert.ok(unclear.some((f) => f.detail.toLowerCase() === 'admin panel' && f.flagReason?.includes('EXCLUDE')));
+  assert.equal(res.brief.features, TO_BE_CONFIRMED);
+  assert.equal(res.integrity.verifiedPercent, 100);
+});
+
+test('Mobile App & General recognize standalone "app" (and iOS/Android app) with strict word boundaries', () => {
+  const mobileRes = analyzeRequest('build an app ASAP', 'mobile_app');
+  const mobileConfirmed = mobileRes.findings.filter((f) => f.status === 'confirmed');
+  assert.equal(mobileConfirmed.length, 1);
+  assert.equal(mobileConfirmed[0].category, 'deliverable');
+  assert.equal(mobileConfirmed[0].quote, 'app');
+  assert.equal('build an app ASAP'.slice(mobileConfirmed[0].startIndex!, mobileConfirmed[0].endIndex!), 'app');
+  assert.equal(mobileRes.brief.deliverableOverview, 'app');
+  assert.ok(mobileRes.findings.some((f) => f.status === 'unclear' && f.quote === 'ASAP'));
+  assert.equal(mobileRes.integrity.verifiedPercent, 100);
+
+  // General project type also recognizes standalone "app"
+  const generalRes = analyzeRequest('build an app ASAP', 'general');
+  assert.ok(
+    generalRes.findings.some(
+      (f) => f.status === 'confirmed' && f.category === 'deliverable' && f.quote === 'app'
+    )
+  );
+  assert.equal(generalRes.integrity.verifiedPercent, 100);
+
+  // iOS app and Android app match verbatim
+  const iosRes = analyzeRequest('Need an iOS app for bookings.', 'mobile_app');
+  assert.ok(
+    iosRes.findings.some(
+      (f) => f.status === 'confirmed' && f.category === 'deliverable' && f.quote === 'iOS app'
+    )
+  );
+
+  // Word boundaries: must NOT match "app" inside "apple" or "WhatsApp", and must NOT match "application form" as a mobile app
+  const boundaryText = 'Need an apple orchard portal with an application form and WhatsApp button.';
+  const boundaryRes = analyzeRequest(boundaryText, 'mobile_app');
+  const boundaryDeliverables = boundaryRes.findings.filter(
+    (f) => f.status === 'confirmed' && f.category === 'deliverable'
+  );
+  assert.equal(boundaryDeliverables.length, 0);
+  assert.equal(boundaryRes.integrity.verifiedPercent, 100);
 });
 
 

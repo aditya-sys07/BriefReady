@@ -12,8 +12,10 @@ import { HonestyProofSection } from './components/HonestyProofSection';
 import { LexiconDrawer } from './components/LexiconDrawer';
 import { LoginScreen, LoginSession } from './components/LoginScreen';
 import { PrintSheet } from './components/PrintSheet';
+import { QuickTourActionId, QuickTourStrip } from './components/QuickTourStrip';
 import { ReviewPane, WorkspaceTab } from './components/ReviewPane';
 import { SourcePane } from './components/SourcePane';
+import { WorkspaceHonestyPanel } from './components/WorkspaceHonestyPanel';
 import { analyzeRequest } from './engine/analyzer';
 import {
   AppScreenContext,
@@ -25,7 +27,7 @@ import {
   createEmptyClientRequirements,
 } from './engine/clientBrief';
 import { cloneDefaultLexicon } from './engine/lexicon';
-import { SampleRequest, WORKED_EXAMPLE_TEXT } from './engine/samples';
+import { SAMPLE_REQUESTS, SampleRequest, WORKED_EXAMPLE_TEXT } from './engine/samples';
 import { runBuiltInSelfTest, SelfTestReport } from './engine/selfTest';
 import {
   ChecklistItem,
@@ -105,7 +107,6 @@ export default function App() {
   const [projectType, setProjectType] = useState<ProjectType>('website');
   const [rawText, setRawText] = useState('');
   const [hasAnalyzed, setHasAnalyzed] = useState(false);
-  const [isEditingRaw, setIsEditingRaw] = useState(true);
   const [inputError, setInputError] = useState<string | null>(null);
   const lastAnalyzedSignatureRef = useRef<string>('');
 
@@ -130,6 +131,15 @@ export default function App() {
 
   // Local persistence strictly OFF by default
   const [rememberLocal, setRememberLocal] = useState(false);
+
+  // One-click live Honesty Audit / Built-in Self-Test state inside the workspace
+  const [workspaceHonestyOpen, setWorkspaceHonestyOpen] = useState(false);
+  const [workspaceHonestyReport, setWorkspaceHonestyReport] = useState<SelfTestReport | null>(
+    null
+  );
+  const [workspaceHonestyDurationMs, setWorkspaceHonestyDurationMs] = useState<number | null>(
+    null
+  );
 
   useEffect(() => {
     window.runBriefReadySelfTest = runBuiltInSelfTest;
@@ -232,9 +242,8 @@ export default function App() {
       textToAnalyze: string,
       targetType: ProjectType,
       targetLexicon: LexiconTerm[],
-      options?: { switchToHighlights?: boolean; resetTab?: boolean }
+      options?: { resetTab?: boolean }
     ) => {
-      const switchToHighlights = options?.switchToHighlights ?? true;
       const resetTab = options?.resetTab ?? true;
       if (!textToAnalyze.trim()) {
         setInputError(
@@ -253,9 +262,6 @@ export default function App() {
       setCheckedMap({});
       setCustomChecklistItems([]);
       setHasAnalyzed(true);
-      if (switchToHighlights) {
-        setIsEditingRaw(false);
-      }
       setActiveFindingId(null);
       if (resetTab) {
         setActiveTab('findings');
@@ -264,10 +270,9 @@ export default function App() {
     []
   );
 
-  // Auto-analyze live as the freelancer pastes or types a request so Confirmed / Unclear / Missing update automatically
+  // Auto-analyze live as the freelancer pastes, selects a sample, or edits a request
   useEffect(() => {
     if (view !== 'freelancer_workspace') return;
-    if (!isEditingRaw) return;
     const trimmed = rawText.trim();
     if (!trimmed) {
       lastAnalyzedSignatureRef.current = '';
@@ -282,12 +287,11 @@ export default function App() {
     if (sig === lastAnalyzedSignatureRef.current) return;
     const timer = window.setTimeout(() => {
       runAnalysis(rawText, projectType, lexicon, {
-        switchToHighlights: false,
         resetTab: false,
       });
     }, 300);
     return () => window.clearTimeout(timer);
-  }, [rawText, projectType, lexicon, view, isEditingRaw, runAnalysis]);
+  }, [rawText, projectType, lexicon, view, runAnalysis]);
 
   // Navigation & Auth Handlers
   const scrollToTop = () => window.scrollTo({ top: 0, behavior: 'auto' });
@@ -345,7 +349,28 @@ export default function App() {
     setPendingSectionId(sectionId);
   };
 
-  const handleOpenLogin = () => {
+  // Direct zero-gate entry straight to Freelancer solo workspace
+  const handleStartWorkspace = useCallback(() => {
+    setPendingSectionId(null);
+    setClientFlagAlert(null);
+    setInputError(null);
+    setSession((prev) =>
+      prev
+        ? {
+            ...prev,
+            role: 'freelancer',
+            name:
+              prev.name === 'Client Workspace' ? 'Freelancer Workspace' : prev.name,
+          }
+        : { role: 'freelancer', name: 'Freelancer Workspace', email: '' }
+    );
+    setFreelancerFormat('solo');
+    setView('freelancer_workspace');
+    scrollToTop();
+  }, []);
+
+  // Optional role-picker screen (always reachable, never required)
+  const handleOpenRolePicker = () => {
     setPendingSectionId(null);
     setView('login');
     scrollToTop();
@@ -359,7 +384,7 @@ export default function App() {
     if (nextSession.role === 'client') {
       setView('client');
     } else {
-      setView('freelancer_pick');
+      setView('freelancer_workspace');
     }
     scrollToTop();
   };
@@ -370,42 +395,66 @@ export default function App() {
     setChatOpenRequest(null);
     setInputError(null);
     setLexiconOpen(false);
+    setWorkspaceHonestyOpen(false);
     setSession(null);
     setView('landing');
     scrollToTop();
   };
 
-  const handleSwitchRole = () => {
+  // Inline role switcher between Freelancer solo, Small startup, and Client
+  const handleSelectWorkspaceRole = (target: 'solo' | 'startup' | 'client') => {
     setPendingSectionId(null);
     setClientFlagAlert(null);
     setInputError(null);
-    if (!session) {
-      setView('login');
-    } else if (session.role === 'client') {
-      const nextName =
-        session.name === 'Client Workspace' ? 'Freelancer Workspace' : session.name;
-      setSession({ ...session, role: 'freelancer', name: nextName });
-      setView('freelancer_pick');
-    } else {
-      const nextName =
-        session.name === 'Freelancer Workspace' ? 'Client Workspace' : session.name;
-      setSession({ ...session, role: 'client', name: nextName });
+    if (target === 'client') {
+      setSession((prev) => ({
+        role: 'client',
+        name:
+          prev && prev.name !== 'Freelancer Workspace'
+            ? prev.name
+            : 'Client Workspace',
+        email: prev?.email ?? '',
+      }));
       setView('client');
+    } else {
+      setSession((prev) => ({
+        role: 'freelancer',
+        name:
+          prev && prev.name !== 'Client Workspace'
+            ? prev.name
+            : 'Freelancer Workspace',
+        email: prev?.email ?? '',
+      }));
+      setFreelancerFormat(target);
+      setView('freelancer_workspace');
     }
     scrollToTop();
   };
 
+  const handleRunWorkspaceHonestyAudit = useCallback((forceOpen = true) => {
+    const start = performance.now();
+    const fresh = runBuiltInSelfTest();
+    const elapsed = Math.max(0.1, Number((performance.now() - start).toFixed(1)));
+    setWorkspaceHonestyReport(fresh);
+    setWorkspaceHonestyDurationMs(elapsed);
+    if (forceOpen) {
+      setWorkspaceHonestyOpen(true);
+    }
+  }, []);
+
+  const handleToggleWorkspaceHonestyAudit = useCallback(() => {
+    if (workspaceHonestyOpen) {
+      setWorkspaceHonestyOpen(false);
+      return;
+    }
+    handleRunWorkspaceHonestyAudit(true);
+  }, [workspaceHonestyOpen, handleRunWorkspaceHonestyAudit]);
+
   const handleGoHome = () => {
     setPendingSectionId(null);
-    if (session) {
-      if (session.role === 'client') {
-        setView('client');
-      } else {
-        setView('freelancer_workspace');
-      }
-    } else {
-      setView('landing');
-    }
+    setWorkspaceHonestyOpen(false);
+    setSession(null);
+    setView('landing');
     scrollToTop();
   };
 
@@ -421,12 +470,59 @@ export default function App() {
     runAnalysis(WORKED_EXAMPLE_TEXT, 'website', lexicon);
   };
 
+  const handleQuickTourAction = (stepId: QuickTourActionId) => {
+    const workedSample = SAMPLE_REQUESTS.find((s) => s.id === 'sample-worked')!;
+    const partialSample = SAMPLE_REQUESTS.find((s) => s.id === 'sample-partial')!;
+
+    if (stepId === 'paste_original') {
+      setProjectType(workedSample.projectType);
+      setRawText(workedSample.text);
+      setInputError(null);
+      runAnalysis(workedSample.text, workedSample.projectType, lexicon, {
+        resetTab: true,
+      });
+      return;
+    }
+
+    if (stepId === 'extract_partial') {
+      setProjectType(partialSample.projectType);
+      setRawText(partialSample.text);
+      setInputError(null);
+      runAnalysis(partialSample.text, partialSample.projectType, lexicon, {
+        resetTab: true,
+      });
+      return;
+    }
+
+    if (stepId === 'vague_lexicon') {
+      setLexiconOpen(true);
+      return;
+    }
+
+    // For Findings, Brief, and Questions: ensure a sample is analyzed if workspace is still empty
+    if (!hasAnalyzed) {
+      setProjectType(workedSample.projectType);
+      setRawText(workedSample.text);
+      setInputError(null);
+      runAnalysis(workedSample.text, workedSample.projectType, lexicon, {
+        resetTab: false,
+      });
+    }
+
+    if (stepId === 'findings_quotes') {
+      setActiveTab('findings');
+    } else if (stepId === 'brief_checklist') {
+      setActiveTab('brief');
+    } else if (stepId === 'questions_export') {
+      setActiveTab('questions');
+    }
+  };
+
   const handleSelectSample = (sample: SampleRequest) => {
     setProjectType(sample.projectType);
     setRawText(sample.text);
     setInputError(null);
     runAnalysis(sample.text, sample.projectType, lexicon, {
-      switchToHighlights: true,
       resetTab: true,
     });
   };
@@ -435,7 +531,6 @@ export default function App() {
     lastAnalyzedSignatureRef.current = '';
     setRawText('');
     setHasAnalyzed(false);
-    setIsEditingRaw(true);
     setInputError(null);
     setFindings([]);
     setBlockedCount(0);
@@ -465,7 +560,6 @@ export default function App() {
         setProjectType(existing.projectType);
         setRawText(existing.rawText);
         setHasAnalyzed(Boolean(existing.hasAnalyzed));
-        setIsEditingRaw(!existing.hasAnalyzed);
         setFindings(Array.isArray(existing.findings) ? existing.findings : []);
         setBlockedCount(typeof existing.blockedCount === 'number' ? existing.blockedCount : 0);
         setLowMatchWarning(
@@ -506,9 +600,6 @@ export default function App() {
 
   const handleSelectFindingFromRight = (findingId: string) => {
     setActiveFindingId(findingId);
-    if (hasAnalyzed && isEditingRaw) {
-      setIsEditingRaw(false);
-    }
   };
 
   // Finding mutation handlers
@@ -815,10 +906,16 @@ export default function App() {
         session={session}
         onGoHome={handleGoHome}
         onNavigateSection={handleNavigateSection}
-        onOpenLogin={handleOpenLogin}
+        onOpenLogin={handleStartWorkspace}
         onLogout={handleLogout}
-        onSwitchRole={handleSwitchRole}
+        onSwitchRole={handleOpenRolePicker}
         onOpenLexicon={() => setLexiconOpen(true)}
+        onOpenHonestyAudit={() => {
+          if (view !== 'freelancer_workspace') {
+            handleSelectWorkspaceRole('solo');
+          }
+          handleRunWorkspaceHonestyAudit(true);
+        }}
       />
 
       <main>
@@ -834,14 +931,14 @@ export default function App() {
             }
           }}
         >
-          {/* 1. PUBLIC LANDING PAGE (NO Workspace shown before Login!) */}
+          {/* 1. PUBLIC LANDING PAGE (Every CTA goes straight into the Freelancer solo workspace) */}
           {view === 'landing' && (
             <motion.div
               key="view-landing"
               {...pageTransition}
             >
-              <HeroSection onOpenLogin={handleOpenLogin} />
-              <HonestyProofSection onOpenLogin={handleOpenLogin} />
+              <HeroSection onOpenLogin={handleStartWorkspace} />
+              <HonestyProofSection onOpenLogin={handleStartWorkspace} />
               <div ref={surveyRef}>
                 <FreelancerSurveySection
                   hasBrief={false}
@@ -854,7 +951,7 @@ export default function App() {
             </motion.div>
           )}
 
-          {/* 2. UNIFIED LOGIN PAGE (One Login button -> Client login OR Freelancer login) */}
+          {/* 2. OPTIONAL ROLE PICKER SCREEN (Reachable anytime, never required) */}
           {view === 'login' && (
             <motion.div
               key="view-login"
@@ -878,7 +975,10 @@ export default function App() {
                 lexicon={lexicon}
                 requirements={clientRequirements}
                 onChangeRequirements={setClientRequirements}
-                onSwitchToFreelancer={handleSwitchRole}
+                onSwitchToFreelancer={(fmt) =>
+                  handleSelectWorkspaceRole(fmt === 'startup' ? 'startup' : 'solo')
+                }
+                onOpenRolePicker={handleOpenRolePicker}
                 onGoToFindFreelancer={() =>
                   surveyRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
                 }
@@ -897,7 +997,7 @@ export default function App() {
             </motion.div>
           )}
 
-          {/* 4. FREELANCER FORMAT PICKER (Solo freelancer Standard brief vs Small startup Team brief format) */}
+          {/* 4. FREELANCER FORMAT PICKER (Reachable if needed) */}
           {view === 'freelancer_pick' && session && (
             <motion.div
               key="view-freelancer-pick"
@@ -906,12 +1006,12 @@ export default function App() {
               <FreelancerFormatPicker
                 userName={session.name}
                 onSelectFormat={handleSelectFreelancerFormat}
-                onSwitchToClient={handleSwitchRole}
+                onSwitchToClient={() => handleSelectWorkspaceRole('client')}
               />
             </motion.div>
           )}
 
-          {/* 5. FREELANCER WORKSPACE (4-step workflow strip + Split-pane Source & Review) */}
+          {/* 5. FREELANCER WORKSPACE (Quick tour + 1-click Honesty Audit + Role Switcher + Split-pane Source & Review) */}
           {view === 'freelancer_workspace' && session && (
             <motion.section
               key="view-freelancer-workspace"
@@ -921,12 +1021,14 @@ export default function App() {
               className="no-print py-8 sm:py-12"
             >
               <div className="mx-auto max-w-[1280px] px-5 sm:px-8">
-                {/* Role & Format Header + 4-step Freelancer Workflow Bar */}
-                <div className="mb-7 space-y-5">
+                {/* Role & Format Header + Collapsible Quick Tour + 1-Click Honesty Audit + 4-Step Bar */}
+                <div className="mb-7 space-y-4">
                   <div className="flex flex-wrap items-end justify-between gap-4">
                     <div>
                       <p className="text-xs font-medium text-[#C84B1D]">
-                        {t.workspacePathPrefix} {session.name}
+                        {session.name && session.name !== 'Freelancer Workspace'
+                          ? `${t.workspacePathPrefix} ${session.name}`
+                          : t.workspacePathPrefix.replace(/\s*·\s*$/, '')}
                       </p>
                       <h1 className="mt-1 font-display text-2xl font-medium tracking-tight text-[#0F2138] sm:text-3xl">
                         {freelancerFormat === 'startup'
@@ -935,52 +1037,95 @@ export default function App() {
                       </h1>
                     </div>
 
-                    {/* Quick switcher between Solo freelancer & Small startup with spring pill */}
-                    <div
-                      role="group"
-                      aria-label="Freelancer brief format"
-                      className="flex w-full max-w-full flex-wrap items-center gap-1 rounded-[20px] border border-[#0F2138]/12 bg-white p-1 sm:inline-flex sm:w-auto sm:flex-nowrap sm:rounded-full"
-                    >
+                    {/* Inline Role Switcher: Freelancer solo / Small startup / Client + optional Choose role link */}
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <div
+                        role="group"
+                        aria-label="Workspace role switcher"
+                        className="flex w-full max-w-full flex-wrap items-center gap-1 rounded-[20px] border border-[#0F2138]/12 bg-white p-1 sm:inline-flex sm:w-auto sm:flex-nowrap sm:rounded-full"
+                      >
+                        <button
+                          type="button"
+                          aria-pressed={freelancerFormat === 'solo'}
+                          onClick={() => handleSelectWorkspaceRole('solo')}
+                          className={`relative flex-1 sm:flex-none rounded-full px-3.5 py-1.5 text-center text-xs font-medium transition-colors cursor-pointer sm:whitespace-nowrap ${
+                            freelancerFormat === 'solo'
+                              ? 'text-white'
+                              : 'text-[#4A5A6E] hover:text-[#0F2138]'
+                          }`}
+                        >
+                          {freelancerFormat === 'solo' && (
+                            <motion.span
+                              layoutId="ws-format-toggle"
+                              transition={
+                                prefersReducedMotion
+                                  ? { duration: 0 }
+                                  : { type: 'spring', stiffness: 460, damping: 34 }
+                              }
+                              className="absolute inset-0 rounded-full bg-[#0F2138]"
+                            />
+                          )}
+                          <span className="relative z-10">{t.workspaceSoloPill}</span>
+                        </button>
+                        <button
+                          type="button"
+                          aria-pressed={freelancerFormat === 'startup'}
+                          onClick={() => handleSelectWorkspaceRole('startup')}
+                          className={`relative flex-1 sm:flex-none rounded-full px-3.5 py-1.5 text-center text-xs font-medium transition-colors cursor-pointer sm:whitespace-nowrap ${
+                            freelancerFormat === 'startup'
+                              ? 'text-white'
+                              : 'text-[#4A5A6E] hover:text-[#0F2138]'
+                          }`}
+                        >
+                          {freelancerFormat === 'startup' && (
+                            <motion.span
+                              layoutId="ws-format-toggle"
+                              transition={
+                                prefersReducedMotion
+                                  ? { duration: 0 }
+                                  : { type: 'spring', stiffness: 460, damping: 34 }
+                              }
+                              className="absolute inset-0 rounded-full bg-[#C84B1D]"
+                            />
+                          )}
+                          <span className="relative z-10">{t.workspaceStartupPill}</span>
+                        </button>
+                        <button
+                          type="button"
+                          aria-pressed={false}
+                          onClick={() => handleSelectWorkspaceRole('client')}
+                          className="relative flex-1 sm:flex-none rounded-full px-3.5 py-1.5 text-center text-xs font-medium text-[#4A5A6E] hover:bg-[#EAF2EC]/70 hover:text-[#0F766E] transition-colors cursor-pointer sm:whitespace-nowrap"
+                        >
+                          <span className="relative z-10">{t.navClientBrief}</span>
+                        </button>
+                      </div>
+
                       <button
                         type="button"
-                        aria-pressed={freelancerFormat === 'solo'}
-                        onClick={() => setFreelancerFormat('solo')}
-                        className={`relative flex-1 sm:flex-none rounded-full px-3.5 py-1.5 text-center text-xs font-medium transition-colors cursor-pointer sm:whitespace-nowrap ${
-                          freelancerFormat === 'solo'
-                            ? 'text-white'
-                            : 'text-[#4A5A6E] hover:text-[#0F2138]'
-                        }`}
+                        onClick={handleOpenRolePicker}
+                        className="text-xs font-medium text-[#4A5A6E] underline decoration-[#0F2138]/20 underline-offset-2 hover:text-[#0F2138] cursor-pointer whitespace-nowrap"
                       >
-                        {freelancerFormat === 'solo' && (
-                          <motion.span
-                            layoutId="ws-format-toggle"
-                            transition={{ type: 'spring', stiffness: 460, damping: 34 }}
-                            className="absolute inset-0 rounded-full bg-[#0F2138]"
-                          />
-                        )}
-                        <span className="relative z-10">{t.workspaceSoloPill}</span>
-                      </button>
-                      <button
-                        type="button"
-                        aria-pressed={freelancerFormat === 'startup'}
-                        onClick={() => setFreelancerFormat('startup')}
-                        className={`relative flex-1 sm:flex-none rounded-full px-3.5 py-1.5 text-center text-xs font-medium transition-colors cursor-pointer sm:whitespace-nowrap ${
-                          freelancerFormat === 'startup'
-                            ? 'text-white'
-                            : 'text-[#4A5A6E] hover:text-[#0F2138]'
-                        }`}
-                      >
-                        {freelancerFormat === 'startup' && (
-                          <motion.span
-                            layoutId="ws-format-toggle"
-                            transition={{ type: 'spring', stiffness: 460, damping: 34 }}
-                            className="absolute inset-0 rounded-full bg-[#C84B1D]"
-                          />
-                        )}
-                        <span className="relative z-10">{t.workspaceStartupPill}</span>
+                        {t.navSwitchRole}
                       </button>
                     </div>
                   </div>
+
+                  {/* Collapsible Judge Quick Tour strip (collapsed by default) + privacy note + 1-click Honesty Audit */}
+                  <QuickTourStrip
+                    onRunStep={handleQuickTourAction}
+                    honestyOpen={workspaceHonestyOpen}
+                    onToggleHonestyAudit={handleToggleWorkspaceHonestyAudit}
+                    privacyNote={t.sourcePrivacyNote}
+                  />
+
+                  {/* Live 6-point Honesty Audit & Built-in Self-Test panel (1 click from workspace) */}
+                  <WorkspaceHonestyPanel
+                    open={workspaceHonestyOpen}
+                    report={workspaceHonestyReport}
+                    durationMs={workspaceHonestyDurationMs}
+                    onRerun={() => handleRunWorkspaceHonestyAudit(true)}
+                    onClose={() => setWorkspaceHonestyOpen(false)}
+                  />
 
                   {/* Compact 1-row workspace progress bar + quick jump to first-time guide */}
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -991,10 +1136,7 @@ export default function App() {
                           title: t.wsStep1Title,
                           sub: t.wsStep1Sub,
                           onClick: () => {
-                            setIsEditingRaw(true);
-                            window.setTimeout(() => {
-                              document.getElementById('client-request-textarea')?.focus();
-                            }, 60);
+                            document.getElementById('client-request-textarea')?.focus();
                           },
                         },
                         {
@@ -1083,8 +1225,6 @@ export default function App() {
                         if (inputError) setInputError(null);
                       }}
                       hasAnalyzed={hasAnalyzed}
-                      isEditingRaw={isEditingRaw}
-                      onToggleEditRaw={setIsEditingRaw}
                       findings={findings}
                       activeFindingId={activeFindingId}
                       onSelectHighlight={handleSelectHighlightFromLeft}
@@ -1144,7 +1284,6 @@ export default function App() {
                   hasAnalyzed={hasAnalyzed}
                   onSelectStep={(idx) => {
                     if (idx === 0) {
-                      setIsEditingRaw(true);
                       window.scrollTo({ top: 0, behavior: 'smooth' });
                       window.setTimeout(() => {
                         document.getElementById('client-request-textarea')?.focus();
@@ -1184,7 +1323,7 @@ export default function App() {
               {!session && (
                 <button
                   type="button"
-                  onClick={handleOpenLogin}
+                  onClick={handleStartWorkspace}
                   className="hover:text-[#0F2138] cursor-pointer"
                 >
                   {t.navLogin}
